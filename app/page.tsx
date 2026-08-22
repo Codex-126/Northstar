@@ -16,9 +16,10 @@ export default function Home(){
   const [filter,setFilter]=useState('active');
   const [addOpen,setAddOpen]=useState(false);
   const [notice,setNotice]=useState('Loading your assignment board…');
+  const [needsLogin,setNeedsLogin]=useState(false);
   const [changed,setChanged]=useState(false);
 
-  useEffect(()=>{ fetch('/api/assignments').then(async r=>{ if(!r.ok) throw new Error(); return r.json() }).then(d=>{setAssignments(d.assignments);setNotice('')}).catch(()=>setNotice('Sign in with Google to load your assignment board.')); fetch('/api/courses').then(r=>r.json()).then(d=>setCourses(d.courses??[])) },[]);
+  useEffect(()=>{ fetch('/api/assignments').then(async r=>{ if(r.status===401){setNeedsLogin(true);setNotice('');return null} if(!r.ok) throw new Error(); return r.json() }).then(d=>{if(d){setAssignments(d.assignments);setNotice('')}}).catch(()=>setNotice('Northstar could not reach Supabase. Check the Vercel environment variables.')); fetch('/api/courses').then(r=>r.json()).then(d=>setCourses(d.courses??[])) },[]);
   const visible=useMemo(()=>assignments.filter(a=>filter==='all'||(filter==='done'?a.status==='submitted':a.status!=='submitted'&&a.status!=='graded')), [assignments,filter]);
   const minutes=assignments.filter(a=>a.status!=='submitted'&&a.status!=='graded').reduce((n,a)=>n+a.estimatedMinutes,0);
   const next=assignments.filter(a=>a.status!=='submitted'&&a.status!=='graded').sort((a,b)=>+new Date(a.dueAt)-+new Date(b.dueAt))[0];
@@ -36,6 +37,8 @@ export default function Home(){
     if(!r.ok){setNotice('Assignment saving is available when Northstar is opened inside ChatGPT.');return}
     const data=await r.json(); setAssignments(x=>[data.assignment,...x]); setAddOpen(false); if(!selectedCourse) setNotice('Choose a course before saving.');
   }
+
+  if(needsLogin) return <main className="login"><section><span className="login-mark">N</span><p>WELCOME TO NORTHSTAR</p><h1>Your semester, pointed in the right direction.</h1><a className="login-button" href="/login">Continue with Google</a><small>Sign in once, then Northstar remembers your private direction board.</small></section></main>;
 
   return <main className="n-app" id="top">
     <header className="n-top"><a href="#top" className="n-brand"><span>N</span>Northstar</a><nav><a href="#today">Today</a><a href="#assignments">Assignments</a><a href="#courses">Courses</a></nav><div className="n-actions"><span className="oauth-off">Calendar offline</span><button onClick={()=>setChanged(true)}>Something changed</button></div></header>
