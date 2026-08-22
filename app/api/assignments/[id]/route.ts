@@ -23,7 +23,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: assignment, error } = await supabase.from('assignments').select('estimated_minutes,completion_percentage').eq('id', id).eq('user_id', user.id).single();
   if (error) return NextResponse.json({ error: 'Assignment not found' }, { status: 404 });
   const percentage = Math.min(100, Math.round(assignment.completion_percentage + completion!));
-  await supabase.from('assignment_work_logs').insert({ assignment_id: id, user_id: user.id, note: note.trim(), minutes: null });
+  const { error: logError } = await supabase.from('assignment_work_logs').insert({ assignment_id: id, user_id: user.id, note: note.trim(), minutes: null });
+  if (logError) return NextResponse.json({ error: logError.message }, { status: 500 });
   const { error: updateError } = await supabase.from('assignments').update({ completion_percentage: percentage, status: percentage >= 100 ? 'submitted' : 'in_progress' }).eq('id', id).eq('user_id', user.id);
   return updateError ? NextResponse.json({ error: updateError.message }, { status: 500 }) : NextResponse.json({ completion: percentage });
 }
