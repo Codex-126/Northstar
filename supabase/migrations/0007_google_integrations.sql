@@ -1,0 +1,3 @@
+create table public.change_reviews (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade, source text not null, title text not null, summary text not null, proposed_change jsonb not null default '{}'::jsonb, status text not null default 'pending' check (status in ('pending','accepted','dismissed')), created_at timestamptz not null default now());
+alter table public.change_reviews enable row level security;
+create policy "own change reviews" on public.change_reviews for all using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);

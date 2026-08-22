@@ -67,7 +67,7 @@ export default function Home(){
   if(needsLogin) return <main className="login"><section><span className="login-mark">N</span><p>WELCOME TO NORTHSTAR</p><h1>Your semester, pointed in the right direction.</h1><a className="login-button" href="/login">Continue with Google</a><small>Sign in once, then Northstar remembers your private direction board.</small></section></main>;
 
   return <main className="n-app" id="top">
-    <header className="n-top"><a href="#top" className="n-brand"><span>N</span>Northstar</a><nav><a href="#today">Today</a><a href="#plan">Plan</a><a href="#assignments">Assignments</a><a href="#courses">Courses</a></nav><div className="n-actions"><button className={calendarStatus==='connected'?'oauth-on':'oauth-off'} onClick={connectCalendar}>{calendarStatus==='connected'?'Calendar synced':'Connect calendar'}</button><button onClick={()=>setChanged(true)}>Something changed</button></div></header>
+    <header className="n-top"><a href="#top" className="n-brand"><span>N</span>Northstar</a><nav><a href="#today">Today</a><a href="#plan">Plan</a><a href="#assignments">Assignments</a><a href="#courses">Courses</a></nav><div className="n-actions"><button className={calendarStatus==='connected'?'oauth-on':'oauth-off'} onClick={connectCalendar}>{calendarStatus==='connected'?'Calendar synced':'Connect calendar'}</button><button onClick={()=>location.assign('/api/integrations/connect')}>Connect inbox</button><button onClick={()=>setChanged(true)}>Something changed</button></div></header>
     <div className="n-wrap">
       {notice&&<div className="n-notice">{notice}</div>}
       <section className="n-greeting"><p>FRIDAY · AUGUST 22</p><h1>Good morning, Jonathan.</h1><span>One useful move at a time.</span></section>

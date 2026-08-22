@@ -1,15 +1,22 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { encrypt } from '@/lib/token';
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get('code');
   const connectCalendar = url.searchParams.get('calendar') === 'connect';
+  const connectIntegrations = url.searchParams.get('integrations') === 'connect';
   let destination = '/';
   if (code) {
     const supabase = await createClient();
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) destination = '/?calendar=error';
+    if (connectIntegrations && data.session?.provider_refresh_token && data.session.user) {
+      const scopes = ['https://www.googleapis.com/auth/calendar.events','https://www.googleapis.com/auth/gmail.readonly'];
+      const { error: connectionError } = await supabase.from('calendar_connections').upsert({ user_id:data.session.user.id, google_account_id:data.session.user.id, encrypted_refresh_token:encrypt(data.session.provider_refresh_token), scopes, last_synced_at:new Date().toISOString() });
+      destination = connectionError ? '/?integrations=error' : '/?integrations=connected';
+    }
     if (connectCalendar && data.session?.provider_token && data.session.user) {
       try {
         const now = new Date();
