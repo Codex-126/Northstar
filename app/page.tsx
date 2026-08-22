@@ -50,7 +50,7 @@ export default function Home(){
   }
   async function addCourse(e:FormEvent<HTMLFormElement>){ e.preventDefault(); const form=new FormData(e.currentTarget); const r=await fetch('/api/courses',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code:form.get('code'),name:form.get('name'),color:form.get('color')})}); const d=await r.json(); if(!r.ok){setNotice(d.error??'Course could not be saved.');return} setCourses(xs=>[...xs,d.course]); setCourseOpen(false); setNotice(`${d.course.code} is ready for assignments and files.`); }
   async function uploadResource(e:FormEvent<HTMLFormElement>){ e.preventDefault(); const form=new FormData(e.currentTarget); const r=await fetch('/api/resources',{method:'POST',body:form}); const d=await r.json(); if(!r.ok){setNotice(d.error??'That file could not be uploaded.');return} setResources(xs=>[d.resource,...xs]); setResourceOpen(false); setNotice(`${d.resource.filename} is safely stored in your library.`); }
-  async function openResource(id:string){ const r=await fetch(`/api/resources/${id}`); const d=await r.json(); if(!r.ok){setNotice(d.error??'File could not be opened.');return} window.open(d.url,'_blank','noopener,noreferrer'); }
+  function openResource(id:string){ window.open(`/api/resources/${id}/view`,'_blank','noopener,noreferrer'); }
 
   if(needsLogin) return <main className="login"><section><span className="login-mark">N</span><p>WELCOME TO NORTHSTAR</p><h1>Your semester, pointed in the right direction.</h1><a className="login-button" href="/login">Continue with Google</a><small>Sign in once, then Northstar remembers your private direction board.</small></section></main>;
 
