@@ -7,7 +7,7 @@ type Course = { id:string; code:string; name:string; color:string };
 type CalendarEvent = { google_event_id:string; event_title:string; starts_at:string; ends_at:string; status:string };
 type Resource = { id:string; filename:string; content_type:string; size_bytes:number; created_at:string; courses?: { code:string } | { code:string }[] | null; assignments?: { name:string } | { name:string }[] | null };
 const starter: Assignment[] = [
-  { id:'preview-1', name:'Research Paper', courseCode:'POSC 302', courseColor:'#ef724f', type:'Paper', dueAt:'2026-09-20T17:00:00.000Z', estimatedMinutes:320, status:'in_progress', priority:'high' },
+  { id:'preview-1', name:'Research Paper', courseCode:'POSC 302', courseColor:'#ef724f', type:'Paper', dueAt:'2026-09-20T17:00:00.000Z', estimatedMinutes:320, status:'in_progress', priority:'high', completion_percentage:35 },
   { id:'preview-2', name:'Problem Set 4', courseCode:'ECON 201', courseColor:'#7256d8', type:'Problem set', dueAt:'2026-09-18T23:59:00.000Z', estimatedMinutes:120, status:'not_started', priority:'normal' },
   { id:'preview-3', name:'Chapter 6 response', courseCode:'ENGL 240', courseColor:'#d4a326', type:'Reading', dueAt:'2026-09-22T15:00:00.000Z', estimatedMinutes:45, status:'not_started', priority:'normal' },
 ];
@@ -31,6 +31,12 @@ export default function Home(){
   const visible=useMemo(()=>assignments.filter(a=>filter==='all'||(filter==='done'?a.status==='submitted':a.status!=='submitted'&&a.status!=='graded')), [assignments,filter]);
   const minutes=assignments.filter(a=>a.status!=='submitted'&&a.status!=='graded').reduce((n,a)=>n+a.estimatedMinutes,0);
   const next=assignments.filter(a=>a.status!=='submitted'&&a.status!=='graded').sort((a,b)=>+new Date(a.dueAt)-+new Date(b.dueAt))[0];
+  const plan=useMemo(()=>{
+    const active=assignments.filter(a=>a.status!=='submitted'&&a.status!=='graded').map(a=>({...a,remaining:Math.max(0,Math.round(a.estimatedMinutes*(1-(a.completion_percentage??0)/100)))})).sort((a,b)=>+new Date(a.dueAt)-+new Date(b.dueAt));
+    const remaining=active.reduce((sum,a)=>sum+a.remaining,0);
+    const soon=active[0]; const days=soon?Math.max(1,Math.ceil((+new Date(soon.dueAt)-Date.now())/86400000)):0;
+    return { active, remaining, soon, days, sessions:Math.max(0,Math.ceil(remaining/60)), pressure: remaining > days*120 ? 'High load' : remaining > days*60 ? 'Steady pace' : 'On track' };
+  },[assignments]);
 
   async function setStatus(id:string,status:string){
     const prior=assignments; setAssignments(xs=>xs.map(a=>a.id===id?{...a,status}:a));
@@ -58,7 +64,7 @@ export default function Home(){
   if(needsLogin) return <main className="login"><section><span className="login-mark">N</span><p>WELCOME TO NORTHSTAR</p><h1>Your semester, pointed in the right direction.</h1><a className="login-button" href="/login">Continue with Google</a><small>Sign in once, then Northstar remembers your private direction board.</small></section></main>;
 
   return <main className="n-app" id="top">
-    <header className="n-top"><a href="#top" className="n-brand"><span>N</span>Northstar</a><nav><a href="#today">Today</a><a href="#assignments">Assignments</a><a href="#courses">Courses</a></nav><div className="n-actions"><button className={calendarStatus==='connected'?'oauth-on':'oauth-off'} onClick={connectCalendar}>{calendarStatus==='connected'?'Calendar synced':'Connect calendar'}</button><button onClick={()=>setChanged(true)}>Something changed</button></div></header>
+    <header className="n-top"><a href="#top" className="n-brand"><span>N</span>Northstar</a><nav><a href="#today">Today</a><a href="#plan">Plan</a><a href="#assignments">Assignments</a><a href="#courses">Courses</a></nav><div className="n-actions"><button className={calendarStatus==='connected'?'oauth-on':'oauth-off'} onClick={connectCalendar}>{calendarStatus==='connected'?'Calendar synced':'Connect calendar'}</button><button onClick={()=>setChanged(true)}>Something changed</button></div></header>
     <div className="n-wrap">
       {notice&&<div className="n-notice">{notice}</div>}
       <section className="n-greeting"><p>FRIDAY · AUGUST 22</p><h1>Good morning, Jonathan.</h1><span>One useful move at a time.</span></section>
@@ -67,6 +73,7 @@ export default function Home(){
         {next&&<button onClick={()=>setStatus(next.id,'in_progress')}>Begin <span>→</span></button>}
       </section>
       <section className="n-day" id="today">{calendarEvents.length ? calendarEvents.slice(0,4).map((event,index)=><div key={event.google_event_id}><p>{new Date(event.starts_at).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}</p><span>{event.event_title}</span>{index<Math.min(calendarEvents.length,4)-1&&<i/>}</div>) : <><div><p>Your day</p><span>Connect Google Calendar to import upcoming events.</span></div><button onClick={connectCalendar}>Connect calendar</button></>}</section>
+      <section className="n-plan" id="plan"><div className="n-plan-head"><div><p className="n-kicker">PHASE 4 · STUDY PLAN</p><h2>Your next useful blocks</h2><span>{calendarStatus==='connected'?'Based on your imported calendar and remaining work.':'Connect your calendar to make these time-aware.'}</span></div><div className={`n-load ${plan.pressure.toLowerCase().replace(' ','-')}`}><strong>{plan.pressure}</strong><small>{Math.round(plan.remaining/60*10)/10}h remaining</small></div></div>{plan.active.length?<div className="n-plan-grid"><article className="n-focus"><p className="n-kicker">START HERE</p><span className="n-course">{plan.soon?.courseCode}</span><h3>{plan.soon?.name}</h3><p>{Math.min(90,plan.soon?.remaining??0)} minute focus block · {plan.soon?.remaining} minutes remain</p><button onClick={()=>openAssignment(plan.soon!.id)}>Open workspace →</button></article><div className="n-radar"><strong>{plan.sessions}</strong><span>one-hour sessions left</span><p>{plan.soon ? `Finish ${plan.soon.name} over the next ${Math.max(1,Math.ceil((plan.soon.remaining||0)/60))} session${Math.ceil((plan.soon.remaining||0)/60)===1?'':'s'} before ${new Date(plan.soon.dueAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})}.` : 'Your active work is clear.'}</p></div></div>:<p className="n-empty">Add an assignment and Northstar will build a plan around it.</p>}<div className="n-plan-list">{plan.active.slice(0,3).map(item=><button key={item.id} onClick={()=>openAssignment(item.id)}><span style={{background:item.courseColor}}/><strong>{item.name}</strong><small>{item.remaining} min left · {item.completion_percentage??0}% done</small><em>{Math.max(1,Math.ceil(item.remaining/60))} session{Math.ceil(item.remaining/60)===1?'':'s'}</em></button>)}</div></section>
       <section className="n-assign" id="assignments">
         <div className="n-section-head"><div><p className="n-kicker">PHASE 2</p><h2>Assignments</h2><span>{Math.round(minutes/60*10)/10} hours of active work</span></div><button className="n-add" onClick={()=>setAddOpen(true)}>＋ Add assignment</button></div>
         <div className="n-filters"><button className={filter==='active'?'active':''} onClick={()=>setFilter('active')}>Active</button><button className={filter==='done'?'active':''} onClick={()=>setFilter('done')}>Submitted</button><button className={filter==='all'?'active':''} onClick={()=>setFilter('all')}>All</button></div>
