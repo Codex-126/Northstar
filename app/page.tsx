@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 
 type Assignment = { id:string; name:string; courseCode:string; courseColor:string; type:string; dueAt:string; estimatedMinutes:number; status:string; priority:string };
 type Course = { id:string; code:string; name:string; color:string };
+type CalendarEvent = { google_event_id:string; event_title:string; starts_at:string; ends_at:string; status:string };
 const starter: Assignment[] = [
   { id:'preview-1', name:'Research Paper', courseCode:'POSC 302', courseColor:'#ef724f', type:'Paper', dueAt:'2026-09-20T17:00:00.000Z', estimatedMinutes:320, status:'in_progress', priority:'high' },
   { id:'preview-2', name:'Problem Set 4', courseCode:'ECON 201', courseColor:'#7256d8', type:'Problem set', dueAt:'2026-09-18T23:59:00.000Z', estimatedMinutes:120, status:'not_started', priority:'normal' },
@@ -18,8 +19,10 @@ export default function Home(){
   const [notice,setNotice]=useState('Loading your assignment board…');
   const [needsLogin,setNeedsLogin]=useState(false);
   const [changed,setChanged]=useState(false);
+  const [calendarEvents,setCalendarEvents]=useState<CalendarEvent[]>([]);
+  const [calendarStatus,setCalendarStatus]=useState<'offline'|'connected'>('offline');
 
-  useEffect(()=>{ fetch('/api/assignments').then(async r=>{ if(r.status===401){setNeedsLogin(true);setNotice('');return null} if(!r.ok) throw new Error(); return r.json() }).then(d=>{if(d){setAssignments(d.assignments);setNotice('')}}).catch(()=>setNotice('Northstar could not reach Supabase. Check the Vercel environment variables.')); fetch('/api/courses').then(r=>r.json()).then(d=>setCourses(d.courses??[])) },[]);
+  useEffect(()=>{ const params=new URLSearchParams(location.search); if(params.get('calendar')==='connected') setNotice(`${params.get('events') ?? '0'} upcoming Google Calendar events imported.`); if(params.get('calendar')==='error') setNotice('Calendar access could not be completed. Please try again.'); fetch('/api/assignments').then(async r=>{ if(r.status===401){setNeedsLogin(true);setNotice('');return null} if(!r.ok) throw new Error(); return r.json() }).then(d=>{if(d){setAssignments(d.assignments);setNotice('')}}).catch(()=>setNotice('Northstar could not reach Supabase. Check the Vercel environment variables.')); fetch('/api/courses').then(r=>r.json()).then(d=>setCourses(d.courses??[])); fetch('/api/calendar').then(async r=>r.ok?r.json():null).then(d=>{if(d?.events?.length){setCalendarEvents(d.events);setCalendarStatus('connected')}}) },[]);
   const visible=useMemo(()=>assignments.filter(a=>filter==='all'||(filter==='done'?a.status==='submitted':a.status!=='submitted'&&a.status!=='graded')), [assignments,filter]);
   const minutes=assignments.filter(a=>a.status!=='submitted'&&a.status!=='graded').reduce((n,a)=>n+a.estimatedMinutes,0);
   const next=assignments.filter(a=>a.status!=='submitted'&&a.status!=='graded').sort((a,b)=>+new Date(a.dueAt)-+new Date(b.dueAt))[0];
@@ -37,11 +40,15 @@ export default function Home(){
     if(!r.ok){setNotice('Assignment saving is available when Northstar is opened inside ChatGPT.');return}
     const data=await r.json(); setAssignments(x=>[data.assignment,...x]); setAddOpen(false); if(!selectedCourse) setNotice('Choose a course before saving.');
   }
+  async function connectCalendar(){
+    const { createClient } = await import('@/lib/supabase/client');
+    await createClient().auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${location.origin}/auth/callback?calendar=connect`, scopes: 'https://www.googleapis.com/auth/calendar.readonly', queryParams: { access_type: 'offline', prompt: 'consent' } } });
+  }
 
   if(needsLogin) return <main className="login"><section><span className="login-mark">N</span><p>WELCOME TO NORTHSTAR</p><h1>Your semester, pointed in the right direction.</h1><a className="login-button" href="/login">Continue with Google</a><small>Sign in once, then Northstar remembers your private direction board.</small></section></main>;
 
   return <main className="n-app" id="top">
-    <header className="n-top"><a href="#top" className="n-brand"><span>N</span>Northstar</a><nav><a href="#today">Today</a><a href="#assignments">Assignments</a><a href="#courses">Courses</a></nav><div className="n-actions"><span className="oauth-off">Calendar offline</span><button onClick={()=>setChanged(true)}>Something changed</button></div></header>
+    <header className="n-top"><a href="#top" className="n-brand"><span>N</span>Northstar</a><nav><a href="#today">Today</a><a href="#assignments">Assignments</a><a href="#courses">Courses</a></nav><div className="n-actions"><button className={calendarStatus==='connected'?'oauth-on':'oauth-off'} onClick={connectCalendar}>{calendarStatus==='connected'?'Calendar synced':'Connect calendar'}</button><button onClick={()=>setChanged(true)}>Something changed</button></div></header>
     <div className="n-wrap">
       {notice&&<div className="n-notice">{notice}</div>}
       <section className="n-greeting"><p>FRIDAY · AUGUST 22</p><h1>Good morning, Jonathan.</h1><span>One useful move at a time.</span></section>
@@ -49,7 +56,7 @@ export default function Home(){
         <div><p className="n-kicker">DO THIS NEXT</p><span className="n-course">{next?.courseCode??'ALL CLEAR'}</span><h2>{next?.name??'Nothing urgent'}</h2><p>{next?`${Math.round(next.estimatedMinutes/60*10)/10} hours estimated · ${next.status.replace('_',' ')}`:'Your active list is empty.'}</p></div>
         {next&&<button onClick={()=>setStatus(next.id,'in_progress')}>Begin <span>→</span></button>}
       </section>
-      <section className="n-day" id="today"><div><p>9:00</p><span>ECON 201</span></div><i/><div><p>11:30</p><span>POSC 302</span></div><i/><div className="free"><p>12:20–2:00</p><span>Open window</span></div><i/><div><p>2:00</p><span>Campus job</span></div><button disabled title="Google OAuth is not functional yet">Calendar not connected</button></section>
+      <section className="n-day" id="today">{calendarEvents.length ? calendarEvents.slice(0,4).map((event,index)=><div key={event.google_event_id}><p>{new Date(event.starts_at).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}</p><span>{event.event_title}</span>{index<Math.min(calendarEvents.length,4)-1&&<i/>}</div>) : <><div><p>Your day</p><span>Connect Google Calendar to import upcoming events.</span></div><button onClick={connectCalendar}>Connect calendar</button></>}</section>
       <section className="n-assign" id="assignments">
         <div className="n-section-head"><div><p className="n-kicker">PHASE 2</p><h2>Assignments</h2><span>{Math.round(minutes/60*10)/10} hours of active work</span></div><button className="n-add" onClick={()=>setAddOpen(true)}>＋ Add assignment</button></div>
         <div className="n-filters"><button className={filter==='active'?'active':''} onClick={()=>setFilter('active')}>Active</button><button className={filter==='done'?'active':''} onClick={()=>setFilter('done')}>Submitted</button><button className={filter==='all'?'active':''} onClick={()=>setFilter('all')}>All</button></div>
