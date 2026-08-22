@@ -11,7 +11,28 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   if (error) return NextResponse.json({ error: 'Assignment not found' }, { status: 404 });
   const course = Array.isArray(assignment.courses) ? assignment.courses[0] : assignment.courses;
   const { data: resources } = await supabase.from('resources').select('id,filename,content_type,size_bytes,assignment_id').eq('user_id', user.id).or(`assignment_id.eq.${id},and(course_id.eq.${course?.id},assignment_id.is.null)`).order('created_at', { ascending: false });
-  return NextResponse.json({ assignment: { ...assignment, dueAt: assignment.due_at, estimatedMinutes: assignment.estimated_minutes, courseCode: course?.code ?? 'Course', courseColor: course?.color ?? '#1d5c4c', resources: resources ?? [] } });
+  const { data: logs } = await supabase.from('assignment_work_logs').select('id,note,minutes,created_at').eq('assignment_id', id).order('created_at', { ascending: false });
+  return NextResponse.json({ assignment: { ...assignment, dueAt: assignment.due_at, estimatedMinutes: assignment.estimated_minutes, courseCode: course?.code ?? 'Course', courseColor: course?.color ?? '#1d5c4c', resources: resources ?? [], logs: logs ?? [] } });
+}
+
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const supabase = await createClient(); const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { id } = await params; const { note, minutes } = await request.json() as { note?: string; minutes?: number };
+  if (!note?.trim() || !Number.isFinite(minutes) || minutes! < 1) return NextResponse.json({ error: 'Add a short note and minutes worked.' }, { status: 400 });
+  const { data: assignment, error } = await supabase.from('assignments').select('estimated_minutes,completion_percentage').eq('id', id).eq('user_id', user.id).single();
+  if (error) return NextResponse.json({ error: 'Assignment not found' }, { status: 404 });
+  const completion = Math.min(100, Math.round((assignment.completion_percentage + minutes! / assignment.estimated_minutes * 100)));
+  await supabase.from('assignment_work_logs').insert({ assignment_id: id, user_id: user.id, note: note.trim(), minutes: Math.round(minutes!) });
+  const { error: updateError } = await supabase.from('assignments').update({ completion_percentage: completion, status: completion >= 100 ? 'submitted' : 'in_progress' }).eq('id', id).eq('user_id', user.id);
+  return updateError ? NextResponse.json({ error: updateError.message }, { status: 500 }) : NextResponse.json({ completion });
+}
+
+export async function DELETE(_: Request, { params }: { params: Promise<{ id: string }> }) {
+  const supabase = await createClient(); const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { id } = await params; const { error } = await supabase.from('assignments').delete().eq('id', id).eq('user_id', user.id);
+  return error ? NextResponse.json({ error: error.message }, { status: 500 }) : NextResponse.json({ ok: true });
 }
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
