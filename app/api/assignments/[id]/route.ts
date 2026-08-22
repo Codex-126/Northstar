@@ -2,13 +2,29 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 
 const allowed = new Set(['not_started', 'in_progress', 'submitted', 'graded', 'canceled']);
+export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { id } = await params;
+  const { data: assignment, error } = await supabase.from('assignments').select('id,name,type,due_at,estimated_minutes,status,completion_percentage,courses(id,code,color)').eq('id', id).eq('user_id', user.id).single();
+  if (error) return NextResponse.json({ error: 'Assignment not found' }, { status: 404 });
+  const course = Array.isArray(assignment.courses) ? assignment.courses[0] : assignment.courses;
+  const { data: resources } = await supabase.from('resources').select('id,filename,content_type,size_bytes,assignment_id').eq('user_id', user.id).or(`assignment_id.eq.${id},and(course_id.eq.${course?.id},assignment_id.is.null)`).order('created_at', { ascending: false });
+  return NextResponse.json({ assignment: { ...assignment, dueAt: assignment.due_at, estimatedMinutes: assignment.estimated_minutes, courseCode: course?.code ?? 'Course', courseColor: course?.color ?? '#1d5c4c', resources: resources ?? [] } });
+}
+
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
   const { id } = await params;
-  const { status } = await request.json() as { status?: string };
-  if (!status || !allowed.has(status)) return NextResponse.json({ error: 'Invalid status' }, { status: 400 });
-  const { error } = await supabase.from('assignments').update({ status }).eq('id', id).eq('user_id', user.id);
+  const { status, completionPercentage } = await request.json() as { status?: string; completionPercentage?: number };
+  if (status && !allowed.has(status)) return NextResponse.json({ error: 'Invalid status' }, { status: 400 });
+  if (!status && !Number.isFinite(completionPercentage)) return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
+  const update: { status?: string; completion_percentage?: number } = {};
+  if (status) update.status = status;
+  if (Number.isFinite(completionPercentage)) update.completion_percentage = Math.min(100, Math.max(0, Math.round(completionPercentage!)));
+  const { error } = await supabase.from('assignments').update(update).eq('id', id).eq('user_id', user.id);
   return error ? NextResponse.json({ error: error.message }, { status: 500 }) : NextResponse.json({ ok: true });
 }
