@@ -11,8 +11,9 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   if (error) return NextResponse.json({ error: 'Assignment not found' }, { status: 404 });
   const course = Array.isArray(assignment.courses) ? assignment.courses[0] : assignment.courses;
   const { data: resources } = await supabase.from('resources').select('id,filename,content_type,size_bytes,assignment_id').eq('user_id', user.id).or(`assignment_id.eq.${id},and(course_id.eq.${course?.id},assignment_id.is.null)`).order('created_at', { ascending: false });
+  const { data: subtasks } = await supabase.from('subtasks').select('id,title,weight,completed_at').eq('assignment_id', id).eq('user_id', user.id).order('position');
   const { data: logs } = await supabase.from('assignment_work_logs').select('id,note,minutes,created_at').eq('assignment_id', id).order('created_at', { ascending: false });
-  return NextResponse.json({ assignment: { ...assignment, dueAt: assignment.due_at, estimatedMinutes: assignment.estimated_minutes, courseCode: course?.code ?? 'Course', courseColor: course?.color ?? '#1d5c4c', resources: resources ?? [], logs: logs ?? [] } });
+  return NextResponse.json({ assignment: { ...assignment, dueAt: assignment.due_at, estimatedMinutes: assignment.estimated_minutes, courseCode: course?.code ?? 'Course', courseColor: course?.color ?? '#1d5c4c', resources: resources ?? [], subtasks: subtasks ?? [], logs: logs ?? [] } });
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
