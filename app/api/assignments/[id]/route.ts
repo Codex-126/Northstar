@@ -18,14 +18,14 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const supabase = await createClient(); const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
-  const { id } = await params; const { note, minutes } = await request.json() as { note?: string; minutes?: number };
-  if (!note?.trim() || !Number.isFinite(minutes) || minutes! < 1) return NextResponse.json({ error: 'Add a short note and minutes worked.' }, { status: 400 });
+  const { id } = await params; const { note, completion } = await request.json() as { note?: string; completion?: number };
+  if (!note?.trim() || !Number.isFinite(completion) || completion! < 1) return NextResponse.json({ error: 'Add what you completed and its percentage.' }, { status: 400 });
   const { data: assignment, error } = await supabase.from('assignments').select('estimated_minutes,completion_percentage').eq('id', id).eq('user_id', user.id).single();
   if (error) return NextResponse.json({ error: 'Assignment not found' }, { status: 404 });
-  const completion = Math.min(100, Math.round((assignment.completion_percentage + minutes! / assignment.estimated_minutes * 100)));
-  await supabase.from('assignment_work_logs').insert({ assignment_id: id, user_id: user.id, note: note.trim(), minutes: Math.round(minutes!) });
-  const { error: updateError } = await supabase.from('assignments').update({ completion_percentage: completion, status: completion >= 100 ? 'submitted' : 'in_progress' }).eq('id', id).eq('user_id', user.id);
-  return updateError ? NextResponse.json({ error: updateError.message }, { status: 500 }) : NextResponse.json({ completion });
+  const percentage = Math.min(100, Math.round(assignment.completion_percentage + completion!));
+  await supabase.from('assignment_work_logs').insert({ assignment_id: id, user_id: user.id, note: note.trim(), minutes: null });
+  const { error: updateError } = await supabase.from('assignments').update({ completion_percentage: percentage, status: percentage >= 100 ? 'submitted' : 'in_progress' }).eq('id', id).eq('user_id', user.id);
+  return updateError ? NextResponse.json({ error: updateError.message }, { status: 500 }) : NextResponse.json({ completion: percentage });
 }
 
 export async function DELETE(_: Request, { params }: { params: Promise<{ id: string }> }) {
