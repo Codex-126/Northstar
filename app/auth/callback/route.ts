@@ -23,6 +23,7 @@ export async function GET(request: Request) {
       const { error: connectionError } = await supabase.from('calendar_connections').upsert({ user_id:data.session.user.id, google_account_id:data.session.user.id, encrypted_refresh_token:encrypt(data.session.provider_refresh_token), scopes, last_synced_at:new Date().toISOString() });
       destination = connectionError ? '/?integrations=error' : '/?integrations=connected';
     }
+    if (connectIntegrations && !data.session?.provider_refresh_token) destination = '/?integrations=error';
     if (connectCalendar && data.session?.provider_token && data.session.user) {
       try {
         const now = new Date();
