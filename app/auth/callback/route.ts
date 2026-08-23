@@ -1,15 +1,21 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
+import { createServerClient } from '@supabase/ssr';
 import { encrypt } from '@/lib/token';
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
+  const response = NextResponse.redirect(new URL('/', url.origin));
   const code = url.searchParams.get('code');
   const connectCalendar = url.searchParams.get('calendar') === 'connect';
   const connectIntegrations = url.searchParams.get('integrations') === 'connect';
   let destination = '/';
   if (code) {
-    const supabase = await createClient();
+    const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+      cookies: {
+        getAll: () => request.headers.get('cookie')?.split(';').map(part => { const [name, ...rest] = part.trim().split('='); return { name, value: rest.join('=') }; }) ?? [],
+        setAll: values => values.forEach(({ name, value, options }) => response.cookies.set(name, value, options)),
+      },
+    });
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) destination = '/?calendar=error';
     if (connectIntegrations && data.session?.provider_refresh_token && data.session.user) {
@@ -50,5 +56,6 @@ export async function GET(request: Request) {
       }
     }
   }
-  return NextResponse.redirect(new URL(destination, url.origin));
+  response.headers.set('Location', new URL(destination, url.origin).toString());
+  return response;
 }
